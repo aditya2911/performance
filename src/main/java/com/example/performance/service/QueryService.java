@@ -37,8 +37,12 @@ public class QueryService {
 	public List<Map<String, Object>> query(QueryRequest request) {
 		int limit = request.getLimit() == null ? 1000 : request.getLimit();
 		int offset = request.getOffset() == null ? 0 : request.getOffset();
+		List<String> ids = resolveIds(request);
+		if (ids.isEmpty() && limit > 1000) {
+			limit = 1000;
+		}
 
-		Condition condition = mandatoryCondition(request);
+		Condition condition = mandatoryCondition(request, ids);
 		JsonNode filters = request.getFilters();
 		if (filters != null && !filters.isNull()) {
 			condition = condition.and(filterParser.parse(filters));
@@ -94,7 +98,7 @@ public class QueryService {
 		return query.fetchMaps();
 	}
 
-	private Condition mandatoryCondition(QueryRequest request) {
+	private Condition mandatoryCondition(QueryRequest request, List<String> ids) {
 		OffsetDateTime start = request.getDateRange().getStart();
 		OffsetDateTime end = request.getDateRange().getEnd();
 		if (start.isAfter(end)) {
@@ -105,9 +109,39 @@ public class QueryService {
 		int endExclusiveKey = toExclusiveEndKey(end);
 		Field<Integer> monthKey = TrainTable.YR_SOLD.mul(DSL.val(100)).add(TrainTable.MO_SOLD).cast(Integer.class);
 
-		Condition idCondition = TrainTable.ID.eq(DSL.val(request.getId(), TrainTable.ID.getDataType()));
 		Condition timeCondition = monthKey.ge(DSL.val(startKey)).and(monthKey.lt(DSL.val(endExclusiveKey)));
-		return idCondition.and(timeCondition);
+		if (ids.isEmpty()) {
+			return timeCondition;
+		}
+		return timeCondition.and(buildIdCondition(ids));
+	}
+
+	private List<String> resolveIds(QueryRequest request) {
+		List<String> ids = request.getIds();
+		if (ids != null && !ids.isEmpty()) {
+			List<String> normalized = new ArrayList<>();
+			for (String id : ids) {
+				if (id == null || id.isBlank()) {
+					throw new IllegalArgumentException("ids cannot contain blank values");
+				}
+				normalized.add(id);
+			}
+			return normalized;
+		}
+		String id = request.getId();
+		if (id == null || id.isBlank()) {
+			return List.of();
+		}
+		return List.of(id);
+	}
+
+	private Condition buildIdCondition(List<String> ids) {
+		Condition combined = null;
+		for (String id : ids) {
+			Condition next = TrainTable.ID.eq(DSL.val(id, TrainTable.ID.getDataType()));
+			combined = combined == null ? next : combined.or(next);
+		}
+		return combined == null ? DSL.noCondition() : combined;
 	}
 
 	private int toExclusiveEndKey(OffsetDateTime end) {

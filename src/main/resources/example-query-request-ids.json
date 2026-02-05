@@ -1,0 +1,17 @@
+{
+  "ids": ["1000_1001358", "1000_1001359"],
+  "dateRange": {
+    "start": "2015-01-01T00:00:00Z",
+    "end": "2016-01-01T00:00:00Z"
+  },
+  "filters": {
+    "and": [
+      { "field": "SalePrice", "op": "gte", "value": 100000 },
+      { "field": "Neighborhood", "op": "eq", "value": "CollgCr" }
+    ]
+  },
+  "select": ["Id", "SalePrice", "Neighborhood", "YrSold", "MoSold"],
+  "orderBy": { "field": "YrSold", "direction": "DESC" },
+  "limit": 1000,
+  "offset": 0
+}
