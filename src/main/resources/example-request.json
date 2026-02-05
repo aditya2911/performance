@@ -1,0 +1,32 @@
+{
+  "id": "1000_1001358",
+  "dateRange": {
+    "start": "2015-01-01T00:00:00Z",
+    "end": "2015-12-31T23:59:59Z"
+  },
+  "filters": {
+    "and": [
+      {
+        "field": "SalePrice",
+        "op": "gte",
+        "value": 100000
+      },
+      {
+        "or": [
+          {
+            "field": "Neighborhood",
+            "op": "eq",
+            "value": "CollgCr"
+          },
+          {
+            "field": "SaleType",
+            "op": "in",
+            "values": ["WD", "New"]
+          }
+        ]
+      }
+    ]
+  },
+  "limit": 1000,
+  "offset": 0
+}
