@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
 
 @RestController
 @RequestMapping("/api/benchmark")
@@ -19,7 +20,7 @@ public class BenchmarkController {
 	}
 
 	@PostMapping
-	public BenchmarkResponse benchmark(@Valid @RequestBody BenchmarkRequest request) {
+	public Mono<BenchmarkResponse> benchmark(@Valid @RequestBody BenchmarkRequest request) {
 		return benchmarkService.runBenchmark(request);
 	}
 }

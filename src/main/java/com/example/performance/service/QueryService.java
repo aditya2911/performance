@@ -12,6 +12,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,21 +21,68 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.SelectQuery;
 import org.jooq.SortField;
+import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
 import tools.jackson.databind.JsonNode;
 
 @Service
 public class QueryService {
 	private final DSLContext dsl;
 	private final FilterParser filterParser;
+	private final Scheduler blockingScheduler;
+	private final DatabaseClient databaseClient;
 
-	public QueryService(DSLContext dsl, FilterParser filterParser) {
+	public QueryService(
+		DSLContext dsl,
+		FilterParser filterParser,
+		Scheduler blockingScheduler,
+		DatabaseClient databaseClient
+	) {
 		this.dsl = dsl;
 		this.filterParser = filterParser;
+		this.blockingScheduler = blockingScheduler;
+		this.databaseClient = databaseClient;
 	}
 
-	public List<Map<String, Object>> query(QueryRequest request) {
+	public Mono<List<Map<String, Object>>> query(QueryRequest request) {
+		return Mono.fromCallable(() -> {
+			SelectQuery<?> query = buildQuery(request);
+			return query.fetchMaps();
+		}).subscribeOn(blockingScheduler);
+	}
+
+	public Mono<List<Map<String, Object>>> queryR2dbc(QueryRequest request) {
+		return Mono.defer(() -> {
+			SelectQuery<?> query = buildQuery(request);
+			String sql = query.getSQL(ParamType.INDEXED);
+			List<Object> bindValues = query.getBindValues();
+			DatabaseClient.GenericExecuteSpec spec = databaseClient.sql(sql);
+			for (int i = 0; i < bindValues.size(); i++) {
+				Object value = bindValues.get(i);
+				if (value == null) {
+					spec = spec.bindNull(i, Object.class);
+				} else {
+					spec = spec.bind(i, value);
+				}
+			}
+			return spec
+				.map((row, metadata) -> {
+					Map<String, Object> result = new LinkedHashMap<>();
+					for (String column : metadata.getColumnNames()) {
+						result.put(column, row.get(column));
+					}
+					return result;
+				})
+				.all()
+				.collectList();
+		});
+	}
+
+	private SelectQuery<?> buildQuery(QueryRequest request) {
 		int limit = request.getLimit() == null ? 1000 : request.getLimit();
 		int offset = request.getOffset() == null ? 0 : request.getOffset();
 		List<String> ids = resolveIds(request);
@@ -95,7 +143,7 @@ public class QueryService {
 
 		query.addLimit(limit);
 		query.addOffset(offset);
-		return query.fetchMaps();
+		return query;
 	}
 
 	private Condition mandatoryCondition(QueryRequest request, List<String> ids) {
